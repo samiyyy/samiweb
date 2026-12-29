@@ -1,13 +1,15 @@
-// server/app.ts
-import "dotenv/config";
-import fs3 from "node:fs";
-import express from "express";
-import { z } from "zod";
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
 
 // server/ai.ts
 import { GoogleGenAI } from "@google/genai";
-var GEMINI_MODEL = "gemini-helium";
-var MAX_INLINE_TEXT_BUDGET = 12e4;
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -34,100 +36,6 @@ function detectOutputFormat(requested, prompt) {
   if (/\b(plain text|\.txt|text file|transcript)\b/.test(p)) return "txt";
   return "pdf";
 }
-var BLUEPRINT_SCHEMA = {
-  type: "object",
-  properties: {
-    title: { type: "string", description: "Clear, concise document title" },
-    subtitle: { type: "string", description: "Short descriptive subtitle" },
-    author: { type: "string", description: "Document author or OmniCreate AI" },
-    executiveSummary: { type: "string", description: "Accurate executive summary grounded in the uploaded files" },
-    keyMetrics: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          label: { type: "string" },
-          value: { type: "string" },
-          note: { type: "string" }
-        },
-        required: ["label", "value"]
-      }
-    },
-    sections: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          heading: { type: "string" },
-          level: { type: "integer" },
-          paragraphs: { type: "array", items: { type: "string" } },
-          bullets: { type: "array", items: { type: "string" } },
-          callout: { type: "string" }
-        },
-        required: ["heading", "level", "paragraphs", "bullets"]
-      }
-    },
-    tables: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          name: { type: "string" },
-          headers: { type: "array", items: { type: "string" } },
-          rows: {
-            type: "array",
-            items: {
-              type: "array",
-              items: { type: "string" }
-            }
-          },
-          calculatedColumnHeader: { type: "string" },
-          calculatedColumnFormula: {
-            type: "string",
-            description: "Optional Excel formula pattern using {r} for row index, e.g. =B{r}*C{r}"
-          }
-        },
-        required: ["name", "headers", "rows"]
-      }
-    },
-    slides: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          layout: {
-            type: "string",
-            description: "One of: title, bullets, two-column, metrics, table, chart, closing"
-          },
-          title: { type: "string" },
-          subtitle: { type: "string" },
-          bullets: { type: "array", items: { type: "string" } },
-          rightBullets: { type: "array", items: { type: "string" } },
-          speakerNotes: { type: "string" }
-        },
-        required: ["layout", "title"]
-      }
-    },
-    chartData: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          title: { type: "string" },
-          labels: { type: "array", items: { type: "string" } },
-          seriesName: { type: "string" },
-          values: { type: "array", items: { type: "number" } }
-        },
-        required: ["title", "labels", "seriesName", "values"]
-      }
-    },
-    rawText: { type: "string", description: "Clean plain-text representation if txt format requested" },
-    jsonPayload: { type: "string", description: "Stringified valid JSON payload when json format requested" },
-    xmlPayload: { type: "string", description: "Valid XML string when xml format requested" },
-    svgMarkup: { type: "string", description: "Complete valid <svg>...</svg> infographic or diagram markup when svg format requested" }
-  },
-  required: ["title", "subtitle", "executiveSummary", "keyMetrics", "sections", "tables"]
-};
 async function condenseOversizedText(ai, fileName, text, userPrompt) {
   const chunkSize = 35e3;
   const maxChunks = 6;
@@ -366,25 +274,113 @@ ${file.textContent.slice(0, 2e4)}`
   });
   return res.output_text?.trim() || "Analysis completed.";
 }
-
-// server/extractors.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
-import ExcelJS from "exceljs";
-import JSZip from "jszip";
-import mammoth from "mammoth";
+var GEMINI_MODEL, MAX_INLINE_TEXT_BUDGET, BLUEPRINT_SCHEMA;
+var init_ai = __esm({
+  "server/ai.ts"() {
+    GEMINI_MODEL = "gemini-helium";
+    MAX_INLINE_TEXT_BUDGET = 12e4;
+    BLUEPRINT_SCHEMA = {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Clear, concise document title" },
+        subtitle: { type: "string", description: "Short descriptive subtitle" },
+        author: { type: "string", description: "Document author or OmniCreate AI" },
+        executiveSummary: { type: "string", description: "Accurate executive summary grounded in the uploaded files" },
+        keyMetrics: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string" },
+              value: { type: "string" },
+              note: { type: "string" }
+            },
+            required: ["label", "value"]
+          }
+        },
+        sections: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              heading: { type: "string" },
+              level: { type: "integer" },
+              paragraphs: { type: "array", items: { type: "string" } },
+              bullets: { type: "array", items: { type: "string" } },
+              callout: { type: "string" }
+            },
+            required: ["heading", "level", "paragraphs", "bullets"]
+          }
+        },
+        tables: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              headers: { type: "array", items: { type: "string" } },
+              rows: {
+                type: "array",
+                items: {
+                  type: "array",
+                  items: { type: "string" }
+                }
+              },
+              calculatedColumnHeader: { type: "string" },
+              calculatedColumnFormula: {
+                type: "string",
+                description: "Optional Excel formula pattern using {r} for row index, e.g. =B{r}*C{r}"
+              }
+            },
+            required: ["name", "headers", "rows"]
+          }
+        },
+        slides: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              layout: {
+                type: "string",
+                description: "One of: title, bullets, two-column, metrics, table, chart, closing"
+              },
+              title: { type: "string" },
+              subtitle: { type: "string" },
+              bullets: { type: "array", items: { type: "string" } },
+              rightBullets: { type: "array", items: { type: "string" } },
+              speakerNotes: { type: "string" }
+            },
+            required: ["layout", "title"]
+          }
+        },
+        chartData: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              labels: { type: "array", items: { type: "string" } },
+              seriesName: { type: "string" },
+              values: { type: "array", items: { type: "number" } }
+            },
+            required: ["title", "labels", "seriesName", "values"]
+          }
+        },
+        rawText: { type: "string", description: "Clean plain-text representation if txt format requested" },
+        jsonPayload: { type: "string", description: "Stringified valid JSON payload when json format requested" },
+        xmlPayload: { type: "string", description: "Valid XML string when xml format requested" },
+        svgMarkup: { type: "string", description: "Complete valid <svg>...</svg> infographic or diagram markup when svg format requested" }
+      },
+      required: ["title", "subtitle", "executiveSummary", "keyMetrics", "sections", "tables"]
+    };
+  }
+});
 
 // server/storage.ts
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-var DATA_ROOT = process.env.OMNICREATE_DATA_DIR ? path.resolve(process.env.OMNICREATE_DATA_DIR) : process.env.VERCEL ? path.join(os.tmpdir(), "omnicreate_data") : path.resolve(process.cwd(), ".omnicreate_data");
-var UPLOADS_DIR = path.join(DATA_ROOT, "uploads");
-var CHUNKS_DIR = path.join(DATA_ROOT, "chunks");
-var OUTPUTS_DIR = path.join(DATA_ROOT, "outputs");
-var DB_PATH = path.join(DATA_ROOT, "workspace_db.json");
-var SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 function ensureStorageDirs() {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   fs.mkdirSync(CHUNKS_DIR, { recursive: true });
@@ -590,52 +586,29 @@ function formatBytes(bytes) {
   const val = bytes / Math.pow(1024, exp);
   return `${val < 10 && exp > 0 ? val.toFixed(1) : Math.round(val)} ${units[exp]}`;
 }
+var DATA_ROOT, UPLOADS_DIR, CHUNKS_DIR, OUTPUTS_DIR, DB_PATH, SAFE_ID_REGEX;
+var init_storage = __esm({
+  "server/storage.ts"() {
+    DATA_ROOT = process.env.OMNICREATE_DATA_DIR ? path.resolve(process.env.OMNICREATE_DATA_DIR) : process.env.VERCEL ? path.join(os.tmpdir(), "omnicreate_data") : path.resolve(process.cwd(), ".omnicreate_data");
+    UPLOADS_DIR = path.join(DATA_ROOT, "uploads");
+    CHUNKS_DIR = path.join(DATA_ROOT, "chunks");
+    OUTPUTS_DIR = path.join(DATA_ROOT, "outputs");
+    DB_PATH = path.join(DATA_ROOT, "workspace_db.json");
+    SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+  }
+});
 
 // server/extractors.ts
-var IMAGE_MIMES = /* @__PURE__ */ new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["webp", "image/webp"],
-  ["gif", "image/gif"]
-]);
-var TEXT_EXTENSIONS = /* @__PURE__ */ new Set([
-  "txt",
-  "md",
-  "markdown",
-  "json",
-  "xml",
-  "html",
-  "htm",
-  "svg",
-  "yaml",
-  "yml",
-  "log",
-  "tsv",
-  "ini",
-  "cfg",
-  "env",
-  "sql",
-  "js",
-  "mjs",
-  "cjs",
-  "ts",
-  "tsx",
-  "jsx",
-  "py",
-  "java",
-  "go",
-  "rs",
-  "rb",
-  "php",
-  "css",
-  "scss",
-  "sh",
-  "rtf"
-]);
-var MAX_ZIP_UNCOMPRESSED_BYTES = 80 * 1024 * 1024;
-var MAX_ZIP_ENTRIES = 120;
-var CHUNK_CHAR_SIZE = 18e3;
+import fs2 from "node:fs";
+import path2 from "node:path";
+async function loadJSZip() {
+  const mod = await import("jszip");
+  return mod.default ?? mod;
+}
+async function loadMammoth() {
+  const mod = await import("mammoth");
+  return mod.default ?? mod;
+}
 function decodeXmlEntities(input) {
   return input.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
 }
@@ -657,34 +630,213 @@ function extractXmlTextRuns(xml) {
   );
   return tMatches.filter(Boolean);
 }
-function formatExcelCellValue(val) {
-  if (val === null || val === void 0) return "";
-  if (typeof val === "object") {
-    if ("formula" in val) {
-      const result = "result" in val && val.result !== void 0 ? String(val.result) : "";
-      return result ? `${result} [formula: =${val.formula}]` : `=${val.formula}`;
-    }
-    if ("richText" in val && Array.isArray(val.richText)) {
-      return val.richText.map((r) => r.text).join("");
-    }
-    if ("text" in val && val.text !== void 0) {
-      return String(val.text);
-    }
-    if (val instanceof Date) {
-      return val.toISOString().split("T")[0];
-    }
-    return JSON.stringify(val);
+function colLettersToIndex(letters) {
+  let idx = 0;
+  for (let i = 0; i < letters.length; i++) {
+    idx = idx * 26 + (letters.charCodeAt(i) - 64);
   }
-  return String(val);
+  return Math.max(0, idx - 1);
+}
+function extractTextTags(xmlSlice) {
+  let result = "";
+  let pos = 0;
+  while (pos < xmlSlice.length) {
+    const tStart = xmlSlice.indexOf("<t", pos);
+    if (tStart === -1) break;
+    const afterT = xmlSlice[tStart + 2];
+    if (afterT !== ">" && afterT !== " " && afterT !== "	" && afterT !== "\r" && afterT !== "\n" && afterT !== "/") {
+      pos = tStart + 2;
+      continue;
+    }
+    const openEnd = xmlSlice.indexOf(">", tStart);
+    if (openEnd === -1) break;
+    if (xmlSlice[openEnd - 1] === "/") {
+      pos = openEnd + 1;
+      continue;
+    }
+    const tClose = xmlSlice.indexOf("</t>", openEnd + 1);
+    if (tClose === -1) break;
+    result += decodeXmlEntities(xmlSlice.slice(openEnd + 1, tClose));
+    pos = tClose + 4;
+  }
+  return result;
+}
+function getXmlAttr(attrs, name) {
+  const needle = `${name}="`;
+  const idx = attrs.indexOf(needle);
+  if (idx !== -1) {
+    const start = idx + needle.length;
+    const end = attrs.indexOf('"', start);
+    if (end !== -1) return attrs.slice(start, end);
+  }
+  const needleSq = `${name}='`;
+  const idxSq = attrs.indexOf(needleSq);
+  if (idxSq !== -1) {
+    const start = idxSq + needleSq.length;
+    const end = attrs.indexOf("'", start);
+    if (end !== -1) return attrs.slice(start, end);
+  }
+  return "";
+}
+async function parseXlsxFastViaZip(buffer) {
+  const JSZip = await loadJSZip();
+  const zip = await JSZip.loadAsync(buffer);
+  const sheetNames = [];
+  if (zip.files["xl/workbook.xml"]) {
+    const wbXml = await zip.files["xl/workbook.xml"].async("string");
+    for (const m of wbXml.matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)) {
+      sheetNames.push(decodeXmlEntities(m[1]));
+    }
+  }
+  const sharedStrings = [];
+  if (zip.files["xl/sharedStrings.xml"]) {
+    const ssXml = await zip.files["xl/sharedStrings.xml"].async("string");
+    let pos = 0;
+    const maxStrings = 6e4;
+    while (pos < ssXml.length && sharedStrings.length < maxStrings) {
+      const siStart = ssXml.indexOf("<si", pos);
+      if (siStart === -1) break;
+      const openEnd = ssXml.indexOf(">", siStart);
+      if (openEnd === -1) break;
+      if (ssXml[openEnd - 1] === "/") {
+        sharedStrings.push("");
+        pos = openEnd + 1;
+        continue;
+      }
+      const siClose = ssXml.indexOf("</si>", openEnd + 1);
+      if (siClose === -1) break;
+      sharedStrings.push(extractTextTags(ssXml.slice(openEnd + 1, siClose)));
+      pos = siClose + 5;
+    }
+  }
+  const sheetFiles = Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n)).sort((a, b) => {
+    const na = Number(a.match(/sheet(\d+)\.xml/i)?.[1] ?? 0);
+    const nb = Number(b.match(/sheet(\d+)\.xml/i)?.[1] ?? 0);
+    return na - nb;
+  });
+  if (sheetFiles.length === 0) {
+    return "[Excel workbook contained no readable worksheet XML entries]";
+  }
+  const sections = [];
+  const MAX_PREVIEW_ROWS = 300;
+  const MAX_PREVIEW_COLS = 30;
+  for (let sIdx = 0; sIdx < sheetFiles.length; sIdx++) {
+    const sheetPath = sheetFiles[sIdx];
+    const sheetName = sheetNames[sIdx] || `Sheet ${sIdx + 1}`;
+    const xml = await zip.files[sheetPath].async("string");
+    const rows = [];
+    let totalRows = 0;
+    let pos = 0;
+    while (pos < xml.length) {
+      const rStart = xml.indexOf("<row", pos);
+      if (rStart === -1) break;
+      const afterRow = xml[rStart + 4];
+      if (afterRow !== ">" && afterRow !== " " && afterRow !== "	" && afterRow !== "\r" && afterRow !== "\n" && afterRow !== "/") {
+        pos = rStart + 4;
+        continue;
+      }
+      const rOpenEnd = xml.indexOf(">", rStart);
+      if (rOpenEnd === -1) break;
+      totalRows++;
+      if (xml[rOpenEnd - 1] === "/") {
+        pos = rOpenEnd + 1;
+        continue;
+      }
+      const rClose = xml.indexOf("</row>", rOpenEnd + 1);
+      if (rClose === -1) break;
+      if (rows.length < MAX_PREVIEW_ROWS) {
+        const rowXml = xml.slice(rOpenEnd + 1, rClose);
+        const rowCells = [];
+        let cPos = 0;
+        while (cPos < rowXml.length) {
+          const cStart = rowXml.indexOf("<c", cPos);
+          if (cStart === -1) break;
+          const afterC = rowXml[cStart + 2];
+          if (afterC !== ">" && afterC !== " " && afterC !== "	" && afterC !== "\r" && afterC !== "\n" && afterC !== "/") {
+            cPos = cStart + 2;
+            continue;
+          }
+          const cOpenEnd = rowXml.indexOf(">", cStart);
+          if (cOpenEnd === -1) break;
+          const attrs = rowXml.slice(cStart + 2, cOpenEnd);
+          const ref = getXmlAttr(attrs, "r");
+          const cellType = getXmlAttr(attrs, "t");
+          const lettersMatch = ref.match(/^([A-Z]+)/);
+          const colIdx = lettersMatch ? colLettersToIndex(lettersMatch[1]) : rowCells.length;
+          if (rowXml[cOpenEnd - 1] === "/") {
+            if (colIdx < MAX_PREVIEW_COLS) {
+              while (rowCells.length <= colIdx) rowCells.push("");
+            }
+            cPos = cOpenEnd + 1;
+            continue;
+          }
+          const cClose = rowXml.indexOf("</c>", cOpenEnd + 1);
+          if (cClose === -1) break;
+          if (colIdx < MAX_PREVIEW_COLS) {
+            const body2 = rowXml.slice(cOpenEnd + 1, cClose);
+            let val = "";
+            if (cellType === "inlineStr") {
+              val = extractTextTags(body2);
+            } else {
+              const vStart = body2.indexOf("<v");
+              if (vStart !== -1) {
+                const vOpenEnd = body2.indexOf(">", vStart);
+                if (vOpenEnd !== -1 && body2[vOpenEnd - 1] !== "/") {
+                  const vClose = body2.indexOf("</v>", vOpenEnd + 1);
+                  if (vClose !== -1) {
+                    const rawV = decodeXmlEntities(body2.slice(vOpenEnd + 1, vClose));
+                    if (cellType === "s") {
+                      const idx = Number(rawV);
+                      val = Number.isInteger(idx) && idx < sharedStrings.length ? sharedStrings[idx] : rawV;
+                    } else if (cellType === "b") {
+                      val = rawV === "1" ? "TRUE" : "FALSE";
+                    } else {
+                      val = rawV;
+                    }
+                  }
+                }
+              }
+            }
+            while (rowCells.length <= colIdx) rowCells.push("");
+            rowCells[colIdx] = val.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+          }
+          cPos = cClose + 4;
+        }
+        if (rowCells.some((c) => c.length > 0)) {
+          rows.push(rowCells);
+        }
+      }
+      pos = rClose + 6;
+    }
+    if (rows.length === 0) continue;
+    const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
+    const pad = (r) => {
+      const copy = [...r];
+      while (copy.length < colCount) copy.push("");
+      return copy.slice(0, MAX_PREVIEW_COLS);
+    };
+    const header = pad(rows[0]);
+    const body = rows.slice(1);
+    const mdLines = [
+      `### Sheet: ${sheetName} (${totalRows.toLocaleString()} total rows \xD7 ${colCount} columns)`,
+      `| ${header.join(" | ")} |`,
+      `| ${header.map(() => "---").join(" | ")} |`,
+      ...body.map((r) => `| ${pad(r).join(" | ")} |`)
+    ];
+    if (totalRows > MAX_PREVIEW_ROWS) {
+      mdLines.push(`*(Previewing first ${MAX_PREVIEW_ROWS} of ${totalRows.toLocaleString()} rows to preserve speed and memory)*`);
+    }
+    sections.push(mdLines.join("\n"));
+  }
+  return sections.join("\n\n") || "[Empty spreadsheet workbook]";
 }
 async function parseSpreadsheetBuffer(buffer, extension) {
-  const workbook = new ExcelJS.Workbook();
   if (extension === "csv") {
     const csvText = buffer.toString("utf8");
     return parseCsvToMarkdown(csvText);
   }
   try {
-    await workbook.xlsx.load(buffer);
+    return await parseXlsxFastViaZip(buffer);
   } catch {
     const fallbackText = buffer.toString("utf8");
     if (fallbackText.includes(",") || fallbackText.includes("	")) {
@@ -692,35 +844,6 @@ async function parseSpreadsheetBuffer(buffer, extension) {
     }
     return "[Binary legacy Excel file \u2014 please re-save as .xlsx or .csv for deep cell parsing]";
   }
-  const sections = [];
-  workbook.eachSheet((sheet) => {
-    const rows = [];
-    let rowCount = 0;
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      rowCount += 1;
-      if (rowCount > 400) return;
-      const values = row.values;
-      if (!Array.isArray(values)) return;
-      const cells = values.slice(1).map((v) => formatExcelCellValue(v).replace(/\|/g, "\\|").trim());
-      if (cells.some((c) => c.length > 0)) {
-        rows.push(cells);
-      }
-    });
-    if (rows.length === 0) return;
-    const header = rows[0];
-    const body = rows.slice(1);
-    const mdLines = [
-      `### Sheet: ${sheet.name} (${rowCount} rows)`,
-      `| ${header.join(" | ")} |`,
-      `| ${header.map(() => "---").join(" | ")} |`,
-      ...body.map((r) => `| ${r.join(" | ")} |`)
-    ];
-    if (rowCount > 400) {
-      mdLines.push(`*(Note: Showing first 400 of ${rowCount} rows for context budget)*`);
-    }
-    sections.push(mdLines.join("\n"));
-  });
-  return sections.join("\n\n") || "[Empty spreadsheet workbook]";
 }
 function parseCsvToMarkdown(csvText) {
   const lines = csvText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter((l) => l.trim().length > 0);
@@ -769,6 +892,7 @@ function parseCsvToMarkdown(csvText) {
   return out.join("\n");
 }
 async function parsePptxBuffer(buffer) {
+  const JSZip = await loadJSZip();
   const zip = await JSZip.loadAsync(buffer);
   const slidePaths = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name)).sort((a, b) => {
     const na = Number(a.match(/slide(\d+)\.xml/i)?.[1] ?? 0);
@@ -798,6 +922,7 @@ ${lines.map((l) => `- ${l}`).join("\n")}${notesText ? `
   return output.join("\n\n");
 }
 async function parseZipBuffer(buffer) {
+  const JSZip = await loadJSZip();
   const zip = await JSZip.loadAsync(buffer);
   const entries = Object.values(zip.files).filter((entry) => !entry.dir && !entry.name.startsWith("__MACOSX/")).slice(0, MAX_ZIP_ENTRIES);
   let totalBytes = 0;
@@ -814,6 +939,7 @@ async function parseZipBuffer(buffer) {
         break;
       }
       if (ext === "docx") {
+        const mammoth = await loadMammoth();
         const res = await mammoth.extractRawText({ buffer: entryBuf });
         parts.push(`#### File: ${entry.name}
 ${res.value.slice(0, 12e3)}`);
@@ -881,6 +1007,7 @@ async function extractFileFromDisk(meta) {
     textContent = `[Image attached for visual analysis, layout understanding, and OCR: ${meta.name}]`;
   } else if (ext === "docx" || ext === "doc") {
     try {
+      const mammoth = await loadMammoth();
       const res = await mammoth.extractRawText({ buffer });
       textContent = res.value || "[No selectable text extracted from Word document]";
     } catch {
@@ -924,38 +1051,58 @@ async function extractFileFromDisk(meta) {
     inlinePart
   };
 }
+var IMAGE_MIMES, TEXT_EXTENSIONS, MAX_ZIP_UNCOMPRESSED_BYTES, MAX_ZIP_ENTRIES, CHUNK_CHAR_SIZE;
+var init_extractors = __esm({
+  "server/extractors.ts"() {
+    init_storage();
+    IMAGE_MIMES = /* @__PURE__ */ new Map([
+      ["png", "image/png"],
+      ["jpg", "image/jpeg"],
+      ["jpeg", "image/jpeg"],
+      ["webp", "image/webp"],
+      ["gif", "image/gif"]
+    ]);
+    TEXT_EXTENSIONS = /* @__PURE__ */ new Set([
+      "txt",
+      "md",
+      "markdown",
+      "json",
+      "xml",
+      "html",
+      "htm",
+      "svg",
+      "yaml",
+      "yml",
+      "log",
+      "tsv",
+      "ini",
+      "cfg",
+      "env",
+      "sql",
+      "js",
+      "mjs",
+      "cjs",
+      "ts",
+      "tsx",
+      "jsx",
+      "py",
+      "java",
+      "go",
+      "rs",
+      "rb",
+      "php",
+      "css",
+      "scss",
+      "sh",
+      "rtf"
+    ]);
+    MAX_ZIP_UNCOMPRESSED_BYTES = 80 * 1024 * 1024;
+    MAX_ZIP_ENTRIES = 120;
+    CHUNK_CHAR_SIZE = 18e3;
+  }
+});
 
 // server/generators.ts
-import ExcelJS2 from "exceljs";
-import {
-  AlignmentType,
-  BorderStyle,
-  Document,
-  Footer,
-  Header,
-  HeadingLevel,
-  Packer,
-  PageNumber,
-  Paragraph,
-  ShadingType,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType
-} from "docx";
-import PDFDocument from "pdfkit";
-import PptxGenJS from "pptxgenjs";
-var EMERALD = "10B981";
-var EMERALD_DEEP = "047857";
-var EMERALD_LIGHT = "ECFDF5";
-var PURPLE = "8B5CF6";
-var PURPLE_DEEP = "6D28D9";
-var PURPLE_LIGHT = "F5F3FF";
-var INK = "171923";
-var MUTED = "64748B";
-var BORDER = "E2E8F0";
-var ALT_ROW = "F8FAFC";
 function slugifyFileName(title, ext) {
   const base = (title || "OmniCreate_Document").replace(/[^a-zA-Z0-9\s_-]+/g, "").trim().replace(/\s+/g, "_").slice(0, 72);
   return `${base || "OmniCreate_Document"}.${ext}`;
@@ -1199,7 +1346,9 @@ function colLetter(index1Based) {
   return result;
 }
 async function buildExcelBuffer(bp) {
-  const wb = new ExcelJS2.Workbook();
+  const excelMod = await import("exceljs");
+  const ExcelJS = excelMod.default ?? excelMod;
+  const wb = new ExcelJS.Workbook();
   wb.creator = "OmniCreate AI";
   wb.created = /* @__PURE__ */ new Date();
   const tables = [];
@@ -1490,6 +1639,23 @@ async function buildExcelBuffer(bp) {
   return Buffer.from(arr);
 }
 async function buildDocxBuffer(bp) {
+  const {
+    AlignmentType,
+    BorderStyle,
+    Document,
+    Footer,
+    Header,
+    HeadingLevel,
+    Packer,
+    PageNumber,
+    Paragraph,
+    ShadingType,
+    Table,
+    TableCell,
+    TableRow,
+    TextRun,
+    WidthType
+  } = await import("docx");
   const children = [];
   children.push(
     new Paragraph({
@@ -1775,7 +1941,9 @@ async function buildDocxBuffer(bp) {
   return await Packer.toBuffer(doc);
 }
 async function buildPptxBuffer(bp) {
-  const pptx = new PptxGenJS();
+  const pptxMod = await import("pptxgenjs");
+  const PptxGenJSCtor = pptxMod.default ?? pptxMod;
+  const pptx = new PptxGenJSCtor();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "OmniCreate AI";
   pptx.title = bp.title;
@@ -2024,6 +2192,8 @@ async function buildPptxBuffer(bp) {
   return Buffer.from(out);
 }
 async function buildPdfBuffer(bp) {
+  const pdfMod = await import("pdfkit");
+  const PDFDocument = pdfMod.default ?? pdfMod;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",
@@ -2312,8 +2482,30 @@ async function generateOutputArtifact(format, bp) {
     }
   }
 }
+var EMERALD, EMERALD_DEEP, EMERALD_LIGHT, PURPLE, PURPLE_DEEP, PURPLE_LIGHT, INK, MUTED, BORDER, ALT_ROW;
+var init_generators = __esm({
+  "server/generators.ts"() {
+    EMERALD = "10B981";
+    EMERALD_DEEP = "047857";
+    EMERALD_LIGHT = "ECFDF5";
+    PURPLE = "8B5CF6";
+    PURPLE_DEEP = "6D28D9";
+    PURPLE_LIGHT = "F5F3FF";
+    INK = "171923";
+    MUTED = "64748B";
+    BORDER = "E2E8F0";
+    ALT_ROW = "F8FAFC";
+  }
+});
 
 // server/app.ts
+var app_exports = {};
+__export(app_exports, {
+  createApiApp: () => createApiApp
+});
+import fs3 from "node:fs";
+import express from "express";
+import { z } from "zod";
 function bodyToBuffer(body) {
   if (Buffer.isBuffer(body)) return body;
   if (body instanceof Uint8Array) return Buffer.from(body);
@@ -2326,20 +2518,20 @@ function bodyToBuffer(body) {
 }
 function createApiApp() {
   ensureStorageDirs();
-  const app2 = express();
-  app2.use((_req, res, next) => {
+  const app = express();
+  app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     next();
   });
   const jsonParser = express.json({ limit: "4.2mb" });
-  app2.use("/api", (req, res, next) => {
-    if (req.path === "/uploads/direct" || req.path.startsWith("/uploads/chunk/")) {
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/uploads/direct" || req.path.startsWith("/uploads/chunk/") || req.body !== void 0) {
       next();
       return;
     }
     jsonParser(req, res, next);
   });
-  app2.get("/api/health", (_req, res) => {
+  app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0),
@@ -2407,7 +2599,7 @@ function createApiApp() {
     folder: z.string().max(120).optional().default("General"),
     contentBase64: z.string()
   });
-  app2.post("/api/uploads/json", async (req, res) => {
+  app.post("/api/uploads/json", async (req, res) => {
     const parsed = jsonUploadSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid upload payload." });
@@ -2434,7 +2626,7 @@ function createApiApp() {
     totalChunks: z.number().int().min(1).max(2e4),
     folder: z.string().max(120).optional().default("General")
   });
-  app2.post("/api/uploads/init", (req, res) => {
+  app.post("/api/uploads/init", (req, res) => {
     const parsed = initUploadSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid upload initialization payload." });
@@ -2453,7 +2645,7 @@ function createApiApp() {
     });
     res.json(session);
   });
-  app2.put(
+  app.put(
     "/api/uploads/chunk/:uploadId/:chunkIndex",
     express.raw({ type: "*/*", limit: "25mb" }),
     (req, res) => {
@@ -2482,7 +2674,7 @@ function createApiApp() {
       });
     }
   );
-  app2.post("/api/uploads/complete/:uploadId", async (req, res) => {
+  app.post("/api/uploads/complete/:uploadId", async (req, res) => {
     const { uploadId } = req.params;
     if (!isValidSafeId(uploadId)) {
       res.status(400).json({ error: "Invalid upload ID." });
@@ -2518,7 +2710,7 @@ function createApiApp() {
       res.status(500).json({ error: msg });
     }
   });
-  app2.post(
+  app.post(
     "/api/uploads/direct",
     express.raw({ type: "*/*", limit: "25mb" }),
     async (req, res) => {
@@ -2540,10 +2732,10 @@ function createApiApp() {
       }
     }
   );
-  app2.get("/api/files", (_req, res) => {
+  app.get("/api/files", (_req, res) => {
     res.json(listStoredFiles());
   });
-  app2.get("/api/files/:id/preview", (req, res) => {
+  app.get("/api/files/:id/preview", (req, res) => {
     const meta = getStoredFile(req.params.id);
     if (!meta) {
       res.status(404).json({ error: "File not found." });
@@ -2554,7 +2746,7 @@ function createApiApp() {
       rawUrl: `/api/files/${meta.id}/raw`
     });
   });
-  app2.get("/api/files/:id/raw", (req, res) => {
+  app.get("/api/files/:id/raw", (req, res) => {
     const meta = getStoredFile(req.params.id);
     if (!meta) {
       res.status(404).json({ error: "File not found." });
@@ -2573,7 +2765,7 @@ function createApiApp() {
       res.status(400).json({ error: "Invalid file reference." });
     }
   });
-  app2.post("/api/files/:id/analyze", async (req, res) => {
+  app.post("/api/files/:id/analyze", async (req, res) => {
     const meta = getStoredFile(req.params.id);
     if (!meta) {
       res.status(404).json({ error: "File not found." });
@@ -2593,7 +2785,7 @@ function createApiApp() {
     name: z.string().min(1).max(260).optional(),
     folder: z.string().min(1).max(120).optional()
   });
-  app2.patch("/api/files/:id", (req, res) => {
+  app.patch("/api/files/:id", (req, res) => {
     const parsed = patchFileSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid file update payload." });
@@ -2609,7 +2801,7 @@ function createApiApp() {
     }
     res.json(updated);
   });
-  app2.delete("/api/files/:id", (req, res) => {
+  app.delete("/api/files/:id", (req, res) => {
     const removed = deleteStoredFile(req.params.id);
     if (!removed) {
       res.status(404).json({ error: "File not found." });
@@ -2635,7 +2827,7 @@ function createApiApp() {
     fileIds: z.array(z.string()).optional().default([]),
     inlineFiles: z.array(inlineFileSchema).optional().default([])
   });
-  app2.post("/api/generate/stream", async (req, res) => {
+  app.post("/api/generate/stream", async (req, res) => {
     const parsed = generateSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Please provide a clear prompt for generation." });
@@ -2748,7 +2940,7 @@ data: ${JSON.stringify(data)}
   const convertSchema = z.object({
     outputFormat: z.enum(["pdf", "docx", "xlsx", "pptx", "csv", "txt", "md", "json", "xml", "html", "svg"])
   });
-  app2.post("/api/generate/convert/:genId", async (req, res) => {
+  app.post("/api/generate/convert/:genId", async (req, res) => {
     const parsed = convertSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid target output format." });
@@ -2867,10 +3059,10 @@ data: ${JSON.stringify(data)}
       res.status(500).json({ error: msg });
     }
   });
-  app2.get("/api/outputs", (_req, res) => {
+  app.get("/api/outputs", (_req, res) => {
     res.json(listGeneratedOutputs());
   });
-  app2.get("/api/outputs/:id", (req, res) => {
+  app.get("/api/outputs/:id", (req, res) => {
     const out = getGeneratedOutput(req.params.id);
     if (!out) {
       res.status(404).json({ error: "Generated document not found." });
@@ -2878,7 +3070,7 @@ data: ${JSON.stringify(data)}
     }
     res.json(out);
   });
-  app2.get("/api/outputs/:id/download", (req, res) => {
+  app.get("/api/outputs/:id/download", (req, res) => {
     const out = getGeneratedOutput(req.params.id);
     if (!out) {
       res.status(404).json({ error: "Generated document not found." });
@@ -2903,7 +3095,7 @@ data: ${JSON.stringify(data)}
       res.status(400).json({ error: "Invalid download reference." });
     }
   });
-  app2.patch("/api/outputs/:id", (req, res) => {
+  app.patch("/api/outputs/:id", (req, res) => {
     const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
     if (!title) {
       res.status(400).json({ error: "Title is required." });
@@ -2916,7 +3108,7 @@ data: ${JSON.stringify(data)}
     }
     res.json(updated);
   });
-  app2.delete("/api/outputs/:id", (req, res) => {
+  app.delete("/api/outputs/:id", (req, res) => {
     const removed = deleteGeneratedOutput(req.params.id);
     if (!removed) {
       res.status(404).json({ error: "Document not found." });
@@ -2930,10 +3122,10 @@ data: ${JSON.stringify(data)}
     });
     res.json({ deleted: true, id: removed.id });
   });
-  app2.get("/api/activity", (_req, res) => {
+  app.get("/api/activity", (_req, res) => {
     res.json(listActivity());
   });
-  app2.use("/api", (err, _req, res, _next) => {
+  app.use("/api", (err, _req, res, _next) => {
     const status = typeof err === "object" && err !== null && "status" in err && typeof err.status === "number" ? err.status : 500;
     const msg = err instanceof Error ? err.message : "Unexpected server error.";
     if (status === 413) {
@@ -2942,12 +3134,38 @@ data: ${JSON.stringify(data)}
     }
     res.status(status).json({ error: msg });
   });
-  return app2;
+  return app;
 }
+var init_app = __esm({
+  "server/app.ts"() {
+    init_ai();
+    init_extractors();
+    init_generators();
+    init_storage();
+  }
+});
 
 // server/vercel-entry.ts
-var app = createApiApp();
-var vercel_entry_default = app;
+var cachedApp = null;
+async function handler(req, res) {
+  try {
+    if (!cachedApp) {
+      const mod = await Promise.resolve().then(() => (init_app(), app_exports));
+      cachedApp = mod.createApiApp();
+    }
+    return cachedApp(req, res);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const code = typeof err === "object" && err !== null && "code" in err ? String(err.code) : void 0;
+    res.statusCode = 500;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(
+      JSON.stringify({
+        error: `Server initialization failed${code ? ` (${code})` : ""}: ${message}`
+      })
+    );
+  }
+}
 export {
-  vercel_entry_default as default
+  handler as default
 };

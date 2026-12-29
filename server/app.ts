@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import fs from 'node:fs';
 import express from 'express';
 import { z } from 'zod';
@@ -56,10 +55,14 @@ export function createApiApp(): express.Express {
     next();
   });
 
-  // Only parse JSON on routes that are NOT raw binary upload routes!
+  // Only parse JSON on routes that are NOT raw binary upload routes, and skip if serverless proxy already parsed req.body
   const jsonParser = express.json({ limit: '4.2mb' });
   app.use('/api', (req, res, next) => {
-    if (req.path === '/uploads/direct' || req.path.startsWith('/uploads/chunk/')) {
+    if (
+      req.path === '/uploads/direct' ||
+      req.path.startsWith('/uploads/chunk/') ||
+      req.body !== undefined
+    ) {
       next();
       return;
     }

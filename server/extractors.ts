@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import ExcelJS from 'exceljs';
-import JSZip from 'jszip';
-import mammoth from 'mammoth';
 import { getExtension, resolveSafePath, UPLOADS_DIR } from './storage.ts';
 import type { StoredFileMeta } from './types.ts';
+
+async function loadJSZip() {
+  const mod = await import('jszip');
+  return ((mod as { default?: unknown }).default ?? mod) as typeof mod.default;
+}
+
+async function loadMammoth() {
+  const mod = await import('mammoth');
+  return ((mod as { default?: unknown }).default ?? mod) as typeof mod.default;
+}
 
 export interface ExtractedFilePayload {
   fileId: string;
@@ -72,75 +79,248 @@ function extractXmlTextRuns(xml: string): string[] {
   return tMatches.filter(Boolean);
 }
 
-function formatExcelCellValue(val: ExcelJS.CellValue): string {
-  if (val === null || val === undefined) return '';
-  if (typeof val === 'object') {
-    if ('formula' in val) {
-      const result = 'result' in val && val.result !== undefined ? String(val.result) : '';
-      return result ? `${result} [formula: =${val.formula}]` : `=${val.formula}`;
-    }
-    if ('richText' in val && Array.isArray(val.richText)) {
-      return val.richText.map((r) => r.text).join('');
-    }
-    if ('text' in val && val.text !== undefined) {
-      return String(val.text);
-    }
-    if (val instanceof Date) {
-      return val.toISOString().split('T')[0];
-    }
-    return JSON.stringify(val);
+function colLettersToIndex(letters: string): number {
+  let idx = 0;
+  for (let i = 0; i < letters.length; i++) {
+    idx = idx * 26 + (letters.charCodeAt(i) - 64);
   }
-  return String(val);
+  return Math.max(0, idx - 1);
+}
+
+function extractTextTags(xmlSlice: string): string {
+  let result = '';
+  let pos = 0;
+  while (pos < xmlSlice.length) {
+    const tStart = xmlSlice.indexOf('<t', pos);
+    if (tStart === -1) break;
+    const afterT = xmlSlice[tStart + 2];
+    if (afterT !== '>' && afterT !== ' ' && afterT !== '\t' && afterT !== '\r' && afterT !== '\n' && afterT !== '/') {
+      pos = tStart + 2;
+      continue;
+    }
+    const openEnd = xmlSlice.indexOf('>', tStart);
+    if (openEnd === -1) break;
+    if (xmlSlice[openEnd - 1] === '/') {
+      pos = openEnd + 1;
+      continue;
+    }
+    const tClose = xmlSlice.indexOf('</t>', openEnd + 1);
+    if (tClose === -1) break;
+    result += decodeXmlEntities(xmlSlice.slice(openEnd + 1, tClose));
+    pos = tClose + 4;
+  }
+  return result;
+}
+
+function getXmlAttr(attrs: string, name: string): string {
+  const needle = `${name}="`;
+  const idx = attrs.indexOf(needle);
+  if (idx !== -1) {
+    const start = idx + needle.length;
+    const end = attrs.indexOf('"', start);
+    if (end !== -1) return attrs.slice(start, end);
+  }
+  const needleSq = `${name}='`;
+  const idxSq = attrs.indexOf(needleSq);
+  if (idxSq !== -1) {
+    const start = idxSq + needleSq.length;
+    const end = attrs.indexOf("'", start);
+    if (end !== -1) return attrs.slice(start, end);
+  }
+  return '';
+}
+
+async function parseXlsxFastViaZip(buffer: Buffer): Promise<string> {
+  const JSZip = await loadJSZip();
+  const zip = await JSZip.loadAsync(buffer);
+
+  // Extract sheet display names from xl/workbook.xml
+  const sheetNames: string[] = [];
+  if (zip.files['xl/workbook.xml']) {
+    const wbXml = await zip.files['xl/workbook.xml'].async('string');
+    for (const m of wbXml.matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)) {
+      sheetNames.push(decodeXmlEntities(m[1]));
+    }
+  }
+
+  // Extract shared strings table using single-pass indexOf (no backtracking, bounded memory)
+  const sharedStrings: string[] = [];
+  if (zip.files['xl/sharedStrings.xml']) {
+    const ssXml = await zip.files['xl/sharedStrings.xml'].async('string');
+    let pos = 0;
+    const maxStrings = 60_000;
+    while (pos < ssXml.length && sharedStrings.length < maxStrings) {
+      const siStart = ssXml.indexOf('<si', pos);
+      if (siStart === -1) break;
+      const openEnd = ssXml.indexOf('>', siStart);
+      if (openEnd === -1) break;
+      if (ssXml[openEnd - 1] === '/') {
+        sharedStrings.push('');
+        pos = openEnd + 1;
+        continue;
+      }
+      const siClose = ssXml.indexOf('</si>', openEnd + 1);
+      if (siClose === -1) break;
+      sharedStrings.push(extractTextTags(ssXml.slice(openEnd + 1, siClose)));
+      pos = siClose + 5;
+    }
+  }
+
+  const sheetFiles = Object.keys(zip.files)
+    .filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n))
+    .sort((a, b) => {
+      const na = Number(a.match(/sheet(\d+)\.xml/i)?.[1] ?? 0);
+      const nb = Number(b.match(/sheet(\d+)\.xml/i)?.[1] ?? 0);
+      return na - nb;
+    });
+
+  if (sheetFiles.length === 0) {
+    return '[Excel workbook contained no readable worksheet XML entries]';
+  }
+
+  const sections: string[] = [];
+  const MAX_PREVIEW_ROWS = 300;
+  const MAX_PREVIEW_COLS = 30;
+
+  for (let sIdx = 0; sIdx < sheetFiles.length; sIdx++) {
+    const sheetPath = sheetFiles[sIdx];
+    const sheetName = sheetNames[sIdx] || `Sheet ${sIdx + 1}`;
+    const xml = await zip.files[sheetPath].async('string');
+
+    const rows: string[][] = [];
+    let totalRows = 0;
+    let pos = 0;
+
+    while (pos < xml.length) {
+      const rStart = xml.indexOf('<row', pos);
+      if (rStart === -1) break;
+      const afterRow = xml[rStart + 4];
+      if (afterRow !== '>' && afterRow !== ' ' && afterRow !== '\t' && afterRow !== '\r' && afterRow !== '\n' && afterRow !== '/') {
+        pos = rStart + 4;
+        continue;
+      }
+      const rOpenEnd = xml.indexOf('>', rStart);
+      if (rOpenEnd === -1) break;
+      totalRows++;
+
+      if (xml[rOpenEnd - 1] === '/') {
+        pos = rOpenEnd + 1;
+        continue;
+      }
+      const rClose = xml.indexOf('</row>', rOpenEnd + 1);
+      if (rClose === -1) break;
+
+      if (rows.length < MAX_PREVIEW_ROWS) {
+        const rowXml = xml.slice(rOpenEnd + 1, rClose);
+        const rowCells: string[] = [];
+        let cPos = 0;
+
+        while (cPos < rowXml.length) {
+          const cStart = rowXml.indexOf('<c', cPos);
+          if (cStart === -1) break;
+          const afterC = rowXml[cStart + 2];
+          if (afterC !== '>' && afterC !== ' ' && afterC !== '\t' && afterC !== '\r' && afterC !== '\n' && afterC !== '/') {
+            cPos = cStart + 2;
+            continue;
+          }
+          const cOpenEnd = rowXml.indexOf('>', cStart);
+          if (cOpenEnd === -1) break;
+          const attrs = rowXml.slice(cStart + 2, cOpenEnd);
+          const ref = getXmlAttr(attrs, 'r');
+          const cellType = getXmlAttr(attrs, 't');
+          const lettersMatch = ref.match(/^([A-Z]+)/);
+          const colIdx = lettersMatch ? colLettersToIndex(lettersMatch[1]) : rowCells.length;
+
+          if (rowXml[cOpenEnd - 1] === '/') {
+            if (colIdx < MAX_PREVIEW_COLS) {
+              while (rowCells.length <= colIdx) rowCells.push('');
+            }
+            cPos = cOpenEnd + 1;
+            continue;
+          }
+
+          const cClose = rowXml.indexOf('</c>', cOpenEnd + 1);
+          if (cClose === -1) break;
+
+          if (colIdx < MAX_PREVIEW_COLS) {
+            const body = rowXml.slice(cOpenEnd + 1, cClose);
+            let val = '';
+            if (cellType === 'inlineStr') {
+              val = extractTextTags(body);
+            } else {
+              const vStart = body.indexOf('<v');
+              if (vStart !== -1) {
+                const vOpenEnd = body.indexOf('>', vStart);
+                if (vOpenEnd !== -1 && body[vOpenEnd - 1] !== '/') {
+                  const vClose = body.indexOf('</v>', vOpenEnd + 1);
+                  if (vClose !== -1) {
+                    const rawV = decodeXmlEntities(body.slice(vOpenEnd + 1, vClose));
+                    if (cellType === 's') {
+                      const idx = Number(rawV);
+                      val = Number.isInteger(idx) && idx < sharedStrings.length ? sharedStrings[idx] : rawV;
+                    } else if (cellType === 'b') {
+                      val = rawV === '1' ? 'TRUE' : 'FALSE';
+                    } else {
+                      val = rawV;
+                    }
+                  }
+                }
+              }
+            }
+            while (rowCells.length <= colIdx) rowCells.push('');
+            rowCells[colIdx] = val.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+          }
+          cPos = cClose + 4;
+        }
+
+        if (rowCells.some((c) => c.length > 0)) {
+          rows.push(rowCells);
+        }
+      }
+
+      pos = rClose + 6;
+    }
+
+    if (rows.length === 0) continue;
+    const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
+    const pad = (r: string[]) => {
+      const copy = [...r];
+      while (copy.length < colCount) copy.push('');
+      return copy.slice(0, MAX_PREVIEW_COLS);
+    };
+
+    const header = pad(rows[0]);
+    const body = rows.slice(1);
+    const mdLines = [
+      `### Sheet: ${sheetName} (${totalRows.toLocaleString()} total rows × ${colCount} columns)`,
+      `| ${header.join(' | ')} |`,
+      `| ${header.map(() => '---').join(' | ')} |`,
+      ...body.map((r) => `| ${pad(r).join(' | ')} |`),
+    ];
+    if (totalRows > MAX_PREVIEW_ROWS) {
+      mdLines.push(`*(Previewing first ${MAX_PREVIEW_ROWS} of ${totalRows.toLocaleString()} rows to preserve speed and memory)*`);
+    }
+    sections.push(mdLines.join('\n'));
+  }
+
+  return sections.join('\n\n') || '[Empty spreadsheet workbook]';
 }
 
 async function parseSpreadsheetBuffer(buffer: Buffer, extension: string): Promise<string> {
-  const workbook = new ExcelJS.Workbook();
   if (extension === 'csv') {
     const csvText = buffer.toString('utf8');
     return parseCsvToMarkdown(csvText);
   }
   try {
-    await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+    return await parseXlsxFastViaZip(buffer);
   } catch {
-    // Fallback for plain CSV or text-based .xls exports
+    // Fallback for CSV or text-based .xls exports
     const fallbackText = buffer.toString('utf8');
     if (fallbackText.includes(',') || fallbackText.includes('\t')) {
       return parseCsvToMarkdown(fallbackText);
     }
     return '[Binary legacy Excel file — please re-save as .xlsx or .csv for deep cell parsing]';
   }
-
-  const sections: string[] = [];
-  workbook.eachSheet((sheet) => {
-    const rows: string[][] = [];
-    let rowCount = 0;
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      rowCount += 1;
-      if (rowCount > 400) return;
-      const values = row.values;
-      if (!Array.isArray(values)) return;
-      const cells = values.slice(1).map((v) => formatExcelCellValue(v).replace(/\|/g, '\\|').trim());
-      if (cells.some((c) => c.length > 0)) {
-        rows.push(cells);
-      }
-    });
-
-    if (rows.length === 0) return;
-    const header = rows[0];
-    const body = rows.slice(1);
-    const mdLines = [
-      `### Sheet: ${sheet.name} (${rowCount} rows)`,
-      `| ${header.join(' | ')} |`,
-      `| ${header.map(() => '---').join(' | ')} |`,
-      ...body.map((r) => `| ${r.join(' | ')} |`),
-    ];
-    if (rowCount > 400) {
-      mdLines.push(`*(Note: Showing first 400 of ${rowCount} rows for context budget)*`);
-    }
-    sections.push(mdLines.join('\n'));
-  });
-
-  return sections.join('\n\n') || '[Empty spreadsheet workbook]';
 }
 
 function parseCsvToMarkdown(csvText: string): string {
@@ -198,6 +378,7 @@ function parseCsvToMarkdown(csvText: string): string {
 }
 
 async function parsePptxBuffer(buffer: Buffer): Promise<string> {
+  const JSZip = await loadJSZip();
   const zip = await JSZip.loadAsync(buffer);
   const slidePaths = Object.keys(zip.files)
     .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
@@ -232,6 +413,7 @@ async function parsePptxBuffer(buffer: Buffer): Promise<string> {
 }
 
 async function parseZipBuffer(buffer: Buffer): Promise<string> {
+  const JSZip = await loadJSZip();
   const zip = await JSZip.loadAsync(buffer);
   const entries = Object.values(zip.files)
     .filter((entry) => !entry.dir && !entry.name.startsWith('__MACOSX/'))
@@ -253,6 +435,7 @@ async function parseZipBuffer(buffer: Buffer): Promise<string> {
       }
 
       if (ext === 'docx') {
+        const mammoth = await loadMammoth();
         const res = await mammoth.extractRawText({ buffer: entryBuf });
         parts.push(`#### File: ${entry.name}\n${res.value.slice(0, 12000)}`);
       } else if (ext === 'xlsx' || ext === 'csv') {
@@ -319,6 +502,7 @@ export async function extractFileFromDisk(meta: StoredFileMeta): Promise<Extract
     textContent = `[Image attached for visual analysis, layout understanding, and OCR: ${meta.name}]`;
   } else if (ext === 'docx' || ext === 'doc') {
     try {
+      const mammoth = await loadMammoth();
       const res = await mammoth.extractRawText({ buffer });
       textContent = res.value || '[No selectable text extracted from Word document]';
     } catch {

@@ -1,23 +1,5 @@
-import ExcelJS from 'exceljs';
-import {
-  AlignmentType,
-  BorderStyle,
-  Document,
-  Footer,
-  Header,
-  HeadingLevel,
-  Packer,
-  PageNumber,
-  Paragraph,
-  ShadingType,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType,
-} from 'docx';
-import PDFDocument from 'pdfkit';
-import PptxGenJS from 'pptxgenjs';
+import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx';
+import type PptxGenJS from 'pptxgenjs';
 import type { ConcreteOutputFormat, SlideSpec, StructuredDocumentBlueprint, TableData } from './types.ts';
 
 const EMERALD = '10B981';
@@ -336,6 +318,8 @@ function colLetter(index1Based: number): string {
 }
 
 async function buildExcelBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer> {
+  const excelMod = await import('exceljs');
+  const ExcelJS = ((excelMod as unknown as { default?: typeof excelMod }).default ?? excelMod) as typeof excelMod;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'OmniCreate AI';
   wb.created = new Date();
@@ -671,7 +655,24 @@ async function buildExcelBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer
 }
 
 async function buildDocxBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer> {
-  const children: (Paragraph | Table)[] = [];
+  const {
+    AlignmentType,
+    BorderStyle,
+    Document,
+    Footer,
+    Header,
+    HeadingLevel,
+    Packer,
+    PageNumber,
+    Paragraph,
+    ShadingType,
+    Table,
+    TableCell,
+    TableRow,
+    TextRun,
+    WidthType,
+  } = await import('docx');
+  const children: (DocxParagraph | DocxTable)[] = [];
 
   // Kicker
   children.push(
@@ -827,7 +828,7 @@ async function buildDocxBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer>
     children.push(new Paragraph({ spacing: { after: 220 } }));
   }
 
-  const makeDocxTable = (t: TableData): Table =>
+  const makeDocxTable = (t: TableData): DocxTable =>
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       rows: [
@@ -982,7 +983,9 @@ async function buildDocxBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer>
 }
 
 async function buildPptxBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer> {
-  const pptx = new PptxGenJS();
+  const pptxMod = await import('pptxgenjs');
+  const PptxGenJSCtor = ((pptxMod as { default?: unknown }).default ?? pptxMod) as unknown as typeof PptxGenJS;
+  const pptx = new PptxGenJSCtor();
   pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
   pptx.author = 'OmniCreate AI';
   pptx.title = bp.title;
@@ -1233,6 +1236,8 @@ async function buildPptxBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer>
 }
 
 async function buildPdfBuffer(bp: StructuredDocumentBlueprint): Promise<Buffer> {
+  const pdfMod = await import('pdfkit');
+  const PDFDocument = ((pdfMod as { default?: unknown }).default ?? pdfMod) as typeof pdfMod.default;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
