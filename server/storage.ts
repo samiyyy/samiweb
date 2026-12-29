@@ -87,9 +87,19 @@ function readDb(): WorkspaceDb {
 
 function writeDb(db: WorkspaceDb): void {
   ensureStorageDirs();
-  const tmpPath = `${DB_PATH}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpPath, DB_PATH);
+  const payload = JSON.stringify(db, null, 2);
+  const tmpPath = `${DB_PATH}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, payload, 'utf8');
+    fs.renameSync(tmpPath, DB_PATH);
+  } catch {
+    fs.writeFileSync(DB_PATH, payload, 'utf8');
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup failure
+    }
+  }
 }
 
 export function listStoredFiles(): StoredFileMeta[] {

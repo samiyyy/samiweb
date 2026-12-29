@@ -35,6 +35,17 @@ import {
 } from './storage.ts';
 import type { ConcreteOutputFormat, OutputFormat, StoredFileMeta } from './types.ts';
 
+function bodyToBuffer(body: unknown): Buffer {
+  if (Buffer.isBuffer(body)) return body;
+  if (body instanceof Uint8Array) return Buffer.from(body);
+  if (body instanceof ArrayBuffer) return Buffer.from(new Uint8Array(body));
+  if (typeof body === 'string') return Buffer.from(body, 'utf8');
+  if (body && typeof body === 'object') {
+    return Buffer.from(JSON.stringify(body), 'utf8');
+  }
+  return Buffer.alloc(0);
+}
+
 export function createApiApp(): express.Express {
   ensureStorageDirs();
 
@@ -45,7 +56,15 @@ export function createApiApp(): express.Express {
     next();
   });
 
-  app.use('/api', express.json({ limit: '4mb' }));
+  // Only parse JSON on routes that are NOT raw binary upload routes!
+  const jsonParser = express.json({ limit: '4.2mb' });
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/uploads/direct' || req.path.startsWith('/uploads/chunk/')) {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -76,7 +95,83 @@ export function createApiApp(): express.Express {
     }
   }
 
-  // ---------- Chunked Upload System ----------
+  async function persistAndExtractBuffer(opts: {
+    fileName: string;
+    mimeType: string;
+    folder: string;
+    buffer: Buffer;
+    customId?: string;
+  }): Promise<StoredFileMeta> {
+    ensureStorageDirs();
+    const safeName = sanitizeFileName(opts.fileName);
+    const ext = getExtension(safeName);
+    const fileId = opts.customId && isValidSafeId(opts.customId) ? opts.customId : makeSafeId('file');
+    const diskName = `${fileId}${ext ? `.${ext}` : ''}`;
+    const targetPath = resolveSafePath(UPLOADS_DIR, diskName);
+
+    fs.writeFileSync(targetPath, opts.buffer);
+
+    const meta: StoredFileMeta = {
+      id: fileId,
+      name: safeName,
+      mimeType: opts.mimeType || 'application/octet-stream',
+      extension: ext || 'file',
+      sizeBytes: opts.buffer.length,
+      folder: opts.folder.trim().slice(0, 120) || 'General',
+      status: 'processing',
+      diskName,
+      extractedTextPreview: '',
+      extractedCharCount: 0,
+      chunkCount: 1,
+      summary: 'Processing document structure and content…',
+      isMultimodalBinary: false,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    upsertStoredFile(meta);
+    await processUploadedFile(meta);
+    const finalMeta = getStoredFile(fileId) ?? meta;
+
+    appendActivity({
+      action: 'upload',
+      title: `Uploaded ${finalMeta.name}`,
+      detail: `${formatBytes(finalMeta.sizeBytes)} · ${finalMeta.folder}`,
+      targetFormat: finalMeta.extension,
+    });
+
+    return finalMeta;
+  }
+
+  // ---------- Bulletproof Base64 JSON Upload (best for Vercel & proxies <= 3 MB) ----------
+  const jsonUploadSchema = z.object({
+    fileName: z.string().min(1).max(260),
+    mimeType: z.string().max(160).optional().default('application/octet-stream'),
+    folder: z.string().max(120).optional().default('General'),
+    contentBase64: z.string(),
+  });
+
+  app.post('/api/uploads/json', async (req, res) => {
+    const parsed = jsonUploadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid upload payload.' });
+      return;
+    }
+    try {
+      const buffer = Buffer.from(parsed.data.contentBase64, 'base64');
+      const finalMeta = await persistAndExtractBuffer({
+        fileName: parsed.data.fileName,
+        mimeType: parsed.data.mimeType,
+        folder: parsed.data.folder,
+        buffer,
+      });
+      res.json(finalMeta);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Upload processing failed.';
+      res.status(500).json({ error: msg });
+    }
+  });
+
+  // ---------- Chunked Upload System (for large files) ----------
   const initUploadSchema = z.object({
     fileName: z.string().min(1).max(260),
     mimeType: z.string().max(160).optional().default('application/octet-stream'),
@@ -117,11 +212,12 @@ export function createApiApp(): express.Express {
       }
       const session = getUploadSession(uploadId);
       if (!session || idx >= session.totalChunks) {
-        res.status(404).json({ error: 'Upload session not found or chunk out of range.' });
+        res.status(404).json({ error: 'Upload session not found. On serverless hosts, retry with a smaller file (< 2.5 MB).' });
         return;
       }
-      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      const buf = bodyToBuffer(req.body);
       const sessionDir = resolveSafePath(CHUNKS_DIR, uploadId);
+      fs.mkdirSync(sessionDir, { recursive: true });
       const chunkPath = resolveSafePath(sessionDir, `chunk_${idx}`);
       fs.writeFileSync(chunkPath, buf);
       const updated = markChunkReceived(uploadId, idx);
@@ -142,60 +238,28 @@ export function createApiApp(): express.Express {
     }
     const session = getUploadSession(uploadId);
     if (!session) {
-      res.status(404).json({ error: 'Upload session not found.' });
+      res.status(404).json({ error: 'Upload session expired or moved across serverless instances.' });
       return;
     }
 
-    const fileId = makeSafeId('file');
-    const ext = getExtension(session.fileName);
-    const diskName = `${fileId}${ext ? `.${ext}` : ''}`;
-    const targetPath = resolveSafePath(UPLOADS_DIR, diskName);
     const sessionDir = resolveSafePath(CHUNKS_DIR, uploadId);
-
     try {
-      const writeStream = fs.createWriteStream(targetPath);
+      const chunks: Buffer[] = [];
       for (let i = 0; i < session.totalChunks; i++) {
         const chunkPath = resolveSafePath(sessionDir, `chunk_${i}`);
         if (!fs.existsSync(chunkPath)) {
-          writeStream.destroy();
-          throw new Error(`Missing chunk ${i} during assembly.`);
+          throw new Error(`Missing chunk ${i + 1} of ${session.totalChunks} during assembly.`);
         }
-        const data = fs.readFileSync(chunkPath);
-        writeStream.write(data);
+        chunks.push(fs.readFileSync(chunkPath));
       }
-      await new Promise<void>((resolve, reject) => {
-        writeStream.end(() => resolve());
-        writeStream.on('error', reject);
-      });
-
-      const stat = fs.statSync(targetPath);
-      const meta: StoredFileMeta = {
-        id: fileId,
-        name: session.fileName,
-        mimeType: session.mimeType,
-        extension: ext || 'file',
-        sizeBytes: stat.size,
-        folder: session.folder,
-        status: 'processing',
-        diskName,
-        extractedTextPreview: '',
-        extractedCharCount: 0,
-        chunkCount: 1,
-        summary: 'Processing document structure and content…',
-        isMultimodalBinary: false,
-        uploadedAt: new Date().toISOString(),
-      };
-
-      upsertStoredFile(meta);
+      const combined = Buffer.concat(chunks);
       deleteUploadSession(uploadId);
-      await processUploadedFile(meta);
-      const finalMeta = getStoredFile(fileId) ?? meta;
 
-      appendActivity({
-        action: 'upload',
-        title: `Uploaded ${finalMeta.name}`,
-        detail: `${formatBytes(finalMeta.sizeBytes)} · ${finalMeta.folder}`,
-        targetFormat: finalMeta.extension,
+      const finalMeta = await persistAndExtractBuffer({
+        fileName: session.fileName,
+        mimeType: session.mimeType,
+        folder: session.folder,
+        buffer: combined,
       });
 
       res.json(finalMeta);
@@ -206,6 +270,7 @@ export function createApiApp(): express.Express {
     }
   });
 
+  // Raw binary direct upload (also safe if proxy/JSON middleware pre-parsed req.body)
   app.post(
     '/api/uploads/direct',
     express.raw({ type: '*/*', limit: '25mb' }),
@@ -216,39 +281,14 @@ export function createApiApp(): express.Express {
         typeof req.query.folder === 'string' && req.query.folder.trim()
           ? req.query.folder.trim().slice(0, 120)
           : 'General';
-      const fileName = sanitizeFileName(rawName);
-      const ext = getExtension(fileName);
-      const fileId = makeSafeId('file');
-      const diskName = `${fileId}${ext ? `.${ext}` : ''}`;
-      const targetPath = resolveSafePath(UPLOADS_DIR, diskName);
 
       try {
-        const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
-        fs.writeFileSync(targetPath, buf);
-        const meta: StoredFileMeta = {
-          id: fileId,
-          name: fileName,
+        const buf = bodyToBuffer(req.body);
+        const finalMeta = await persistAndExtractBuffer({
+          fileName: rawName,
           mimeType,
-          extension: ext || 'file',
-          sizeBytes: buf.length,
           folder,
-          status: 'processing',
-          diskName,
-          extractedTextPreview: '',
-          extractedCharCount: 0,
-          chunkCount: 1,
-          summary: 'Processing document structure and content…',
-          isMultimodalBinary: false,
-          uploadedAt: new Date().toISOString(),
-        };
-        upsertStoredFile(meta);
-        await processUploadedFile(meta);
-        const finalMeta = getStoredFile(fileId) ?? meta;
-        appendActivity({
-          action: 'upload',
-          title: `Uploaded ${finalMeta.name}`,
-          detail: `${formatBytes(finalMeta.sizeBytes)} · ${finalMeta.folder}`,
-          targetFormat: finalMeta.extension,
+          buffer: buf,
         });
         res.json(finalMeta);
       } catch (err) {
@@ -350,6 +390,13 @@ export function createApiApp(): express.Express {
   });
 
   // ---------- AI Generation (SSE Streaming) ----------
+  const inlineFileSchema = z.object({
+    id: z.string().optional(),
+    name: z.string().min(1).max(260),
+    mimeType: z.string().max(160).optional().default('application/octet-stream'),
+    contentBase64: z.string(),
+  });
+
   const generateSchema = z.object({
     prompt: z.string().min(2).max(10000),
     outputFormat: z
@@ -357,6 +404,7 @@ export function createApiApp(): express.Express {
       .optional()
       .default('auto'),
     fileIds: z.array(z.string()).optional().default([]),
+    inlineFiles: z.array(inlineFileSchema).optional().default([]),
   });
 
   app.post('/api/generate/stream', async (req, res) => {
@@ -378,7 +426,7 @@ export function createApiApp(): express.Express {
     };
 
     try {
-      const { prompt, outputFormat, fileIds } = parsed.data;
+      const { prompt, outputFormat, fileIds, inlineFiles } = parsed.data;
       const targetFormat = detectOutputFormat(outputFormat as OutputFormat, prompt);
 
       sendEvent('progress', {
@@ -388,10 +436,28 @@ export function createApiApp(): express.Express {
       });
 
       const metas: StoredFileMeta[] = [];
+      const resolvedIds = new Set<string>();
       for (const id of fileIds) {
         if (!isValidSafeId(id)) continue;
         const meta = getStoredFile(id);
-        if (meta) metas.push(meta);
+        if (meta) {
+          metas.push(meta);
+          resolvedIds.add(id);
+        }
+      }
+
+      // Restore any files supplied inline (handles Vercel stateless cold starts seamlessly)
+      for (const inline of inlineFiles) {
+        if (inline.id && resolvedIds.has(inline.id)) continue;
+        const buf = Buffer.from(inline.contentBase64, 'base64');
+        const restored = await persistAndExtractBuffer({
+          fileName: inline.name,
+          mimeType: inline.mimeType,
+          folder: 'General',
+          buffer: buf,
+          customId: inline.id,
+        });
+        metas.push(restored);
       }
 
       const extractedFiles = [];
@@ -673,6 +739,20 @@ export function createApiApp(): express.Express {
 
   app.get('/api/activity', (_req, res) => {
     res.json(listActivity());
+  });
+
+  // Always return clean JSON on API errors (never HTML stack pages)
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const msg = err instanceof Error ? err.message : 'Unexpected server error.';
+    if (status === 413) {
+      res.status(413).json({ error: 'File payload exceeds server limit. Please split or compress the file.' });
+      return;
+    }
+    res.status(status).json({ error: msg });
   });
 
   return app;
