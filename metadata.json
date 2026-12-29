@@ -1,0 +1,6 @@
+{
+  "name": "OmniCreate AI",
+  "description": "An all-in-one AI document and content generation studio that transforms uploaded files into formatted PDFs, Word documents, Excel spreadsheets, PowerPoint presentations, and more.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

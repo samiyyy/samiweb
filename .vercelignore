@@ -1,0 +1,10 @@
+.omnicreate_data
+.git
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+*.log
+.DS_Store

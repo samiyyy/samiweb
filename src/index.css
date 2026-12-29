@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-emerald-brand: #10B981;
+  --color-emerald-deep: #047857;
+  --color-purple-brand: #8B5CF6;
+  --color-purple-deep: #6D28D9;
+  --color-canvas: #FAFAFC;
+  --color-ink: #171923;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-sans);
+  background-color: #FAFAFC;
+  color: #171923;
+}
+
+@layer base {
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #10B981;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.omni-gradient-text {
+  background: linear-gradient(135deg, #059669 0%, #10B981 42%, #8B5CF6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.omni-gradient-btn {
+  background: linear-gradient(135deg, #059669 0%, #10B981 55%, #7C3AED 100%);
+}
+
+.omni-gradient-btn:hover {
+  background: linear-gradient(135deg, #047857 0%, #059669 55%, #6D28D9 100%);
+}
+
+.omni-soft-mesh {
+  background:
+    radial-gradient(ellipse 65% 55% at 8% 12%, rgba(16, 185, 129, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 92% 18%, rgba(139, 92, 246, 0.09), transparent 60%),
+    #FAFAFC;
+}
+
+@keyframes subtleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: subtleFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in {
+    animation: none;
+  }
+}
